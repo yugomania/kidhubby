@@ -1,0 +1,2 @@
+-- Seed data placeholder for Nigerian and UK curriculum pathways
+-- Will be populated with official curriculum seed data in Milestone 5

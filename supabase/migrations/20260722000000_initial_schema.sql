@@ -1,0 +1,2 @@
+-- Initial SQL schema migration placeholder for Kids Learning Platform
+-- Will be expanded in Milestone 5 (Curriculum Database) & Milestone 13 (RLS Policies)
