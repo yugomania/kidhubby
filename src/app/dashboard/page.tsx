@@ -1,16 +1,36 @@
 import { createClient } from '@/lib/supabase/server'
+import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import Link from 'next/link'
 import { SignOutButton } from '@/components/auth/SignOutButton'
 import { ChildCard } from '@/components/children/ChildCard'
-import { ChildProfile } from '@/types'
+import { ParentProgressOverview } from '@/components/dashboard/ParentProgressOverview'
+import { getChildrenForParent } from '@/features/children/utils'
+import { getChildProgressSummary, ChildProgressSummary } from '@/features/progress/utils'
 
 export default async function DashboardPage() {
   const supabase = await createClient()
 
   const {
-    data: { user },
+    data: { user: supabaseUser },
   } = await supabase.auth.getUser()
+
+  const cookieStore = await cookies()
+  const demoCookie = cookieStore.get('sb-demo-auth-token')?.value
+  let demoUser: { email: string; fullName: string } | null = null
+  if (demoCookie) {
+    try {
+      demoUser = JSON.parse(demoCookie)
+    } catch {
+      demoUser = { email: 'parent@example.com', fullName: 'Demo Parent' }
+    }
+  }
+
+  const user =
+    supabaseUser ||
+    (demoUser
+      ? { id: 'demo-parent-id', email: demoUser.email, user_metadata: { full_name: demoUser.fullName } }
+      : null)
 
   if (!user) {
     redirect('/auth/signin')
@@ -18,51 +38,13 @@ export default async function DashboardPage() {
 
   const parentName = user.user_metadata?.full_name || user.email?.split('@')[0] || 'Parent'
 
-  // Fetch children profiles owned by this parent
-  const { data: fetchedChildren } = await supabase
-    .from('children')
-    .select('*')
-    .eq('parent_id', user.id)
-    .order('created_at', { ascending: false })
+  // Fetch children profiles owned by this parent (with demo fallback)
+  const children = await getChildrenForParent(user.id)
 
-  // Fallback demo child profiles for development if database is empty
-  const children: ChildProfile[] =
-    fetchedChildren && fetchedChildren.length > 0
-      ? fetchedChildren.map((c) => ({
-          id: c.id,
-          parent_id: c.parent_id,
-          display_name: c.display_name,
-          age_or_dob: c.age_range,
-          country: c.country,
-          curriculum_pathway_id: c.curriculum_pathway,
-          class_level_id: c.class_level,
-          avatar: c.avatar,
-          created_at: c.created_at,
-        }))
-      : [
-          {
-            id: 'demo-1',
-            parent_id: user.id,
-            display_name: 'Sarah',
-            age_or_dob: 'Ages 6-7',
-            country: 'NG',
-            curriculum_pathway_id: 'Nigerian Basic Education',
-            class_level_id: 'Primary 2',
-            avatar: 'avatar_star',
-            created_at: new Date().toISOString(),
-          },
-          {
-            id: 'demo-2',
-            parent_id: user.id,
-            display_name: 'Daniel',
-            age_or_dob: 'Ages 5-6',
-            country: 'GB',
-            curriculum_pathway_id: 'UK National Curriculum',
-            class_level_id: 'Year 1',
-            avatar: 'avatar_rocket',
-            created_at: new Date().toISOString(),
-          },
-        ]
+  // Fetch progress summaries for each child profile
+  const progressSummaries: ChildProgressSummary[] = await Promise.all(
+    children.map((c) => getChildProgressSummary(c.id, c.display_name))
+  )
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
@@ -89,7 +71,7 @@ export default async function DashboardPage() {
       </header>
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
+      <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-10">
         {/* Welcome Banner */}
         <div className="bg-gradient-to-r from-indigo-600 to-sky-500 rounded-3xl p-6 sm:p-8 text-white shadow-lg flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
           <div>
@@ -129,6 +111,9 @@ export default async function DashboardPage() {
             ))}
           </div>
         </div>
+
+        {/* Milestone 11 & 12: Parent Progress & Practice Recommendations */}
+        <ParentProgressOverview summaries={progressSummaries} />
 
         {/* Security & Isolation Status */}
         <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 text-xs">

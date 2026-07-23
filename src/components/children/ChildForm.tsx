@@ -42,8 +42,17 @@ export function ChildForm({ initialValues, onSubmitAction, isEditing = false }: 
       if (result?.error) {
         setErrorMsg(result.error)
       }
-    } catch (err: any) {
-      setErrorMsg(err.message || 'Failed to save child profile.')
+    } catch (err: unknown) {
+      if (
+        typeof err === 'object' &&
+        err !== null &&
+        (('digest' in err && typeof (err as { digest?: string }).digest === 'string' && (err as { digest: string }).digest.startsWith('NEXT_REDIRECT')) ||
+          (err instanceof Error && err.message === 'NEXT_REDIRECT'))
+      ) {
+        throw err
+      }
+      const message = err instanceof Error ? err.message : 'Failed to save child profile.'
+      setErrorMsg(message)
     } finally {
       setIsPending(false)
     }

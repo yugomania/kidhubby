@@ -3,6 +3,7 @@
 import { useActionState } from 'react'
 import { signInAction } from '../actions'
 import { AuthCard } from '@/components/auth/AuthCard'
+import { PasswordInput } from '@/components/auth/PasswordInput'
 
 export default function SignInPage() {
   const [state, formAction, isPending] = useActionState(signInAction, null)
@@ -36,19 +37,13 @@ export default function SignInPage() {
           />
         </div>
 
-        <div>
-          <label htmlFor="password" className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-            Password
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            placeholder="••••••••"
-            className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all text-sm text-slate-900 placeholder:text-slate-400 outline-none"
-          />
-        </div>
+        {/* Password Field with Eye Icon */}
+        <PasswordInput
+          id="password"
+          name="password"
+          label="Password"
+          placeholder="••••••••"
+        />
 
         <button
           type="submit"

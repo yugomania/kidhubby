@@ -43,10 +43,11 @@ export function ChildCard({ child }: ChildCardProps) {
 
       <div className="flex items-center space-x-3 pt-2">
         <Link
-          href={`/dashboard/children/${child.id}/dashboard`}
-          className="flex-1 py-2.5 px-4 bg-gradient-to-r from-indigo-600 to-sky-500 hover:from-indigo-700 hover:to-sky-600 text-white font-bold text-xs rounded-xl shadow text-center transition-all"
+          href={`/student/${child.id}`}
+          className="flex-1 py-2.5 px-4 bg-gradient-to-r from-indigo-600 to-sky-500 hover:from-indigo-700 hover:to-sky-600 text-white font-bold text-xs rounded-xl shadow text-center transition-all flex items-center justify-center space-x-1"
         >
-          Open Learning World 🚀
+          <span>Open Learning World</span>
+          <span>🚀</span>
         </Link>
         <Link
           href={`/dashboard/children/${child.id}/edit`}

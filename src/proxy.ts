@@ -7,12 +7,12 @@ export async function proxy(request: NextRequest) {
 
   const { pathname } = request.nextUrl
 
-  // Protected route checking: /dashboard requires authenticated session
-  const isProtectedRoute = pathname.startsWith('/dashboard')
+  // Protected routes: /dashboard, /student, /learn require authenticated session
+  const isProtectedRoute = pathname.startsWith('/dashboard') || pathname.startsWith('/student') || pathname.startsWith('/learn')
 
-  // Check for Supabase session cookie (or auth cookie)
+  // Check session status using auth cookies (Supabase cookies or local demo cookie)
   const hasAuthCookie = request.cookies.getAll().some((cookie) =>
-    cookie.name.includes('sb-') && cookie.name.includes('-auth-token')
+    cookie.name === 'sb-demo-auth-token' || (cookie.name.includes('sb-') && (cookie.name.includes('-auth-token') || cookie.name.includes('auth-token')))
   )
 
   if (isProtectedRoute && !hasAuthCookie) {

@@ -1,10 +1,9 @@
-'use '
-
 'use client'
 
 import { useActionState } from 'react'
 import { signUpAction } from '../actions'
 import { AuthCard } from '@/components/auth/AuthCard'
+import { PasswordInput } from '@/components/auth/PasswordInput'
 
 export default function SignUpPage() {
   const [state, formAction, isPending] = useActionState(signUpAction, null)
@@ -52,20 +51,23 @@ export default function SignUpPage() {
           />
         </div>
 
-        <div>
-          <label htmlFor="password" className="block text-xs font-bold uppercase tracking-wider text-slate-700 mb-1.5">
-            Password
-          </label>
-          <input
-            id="password"
-            name="password"
-            type="password"
-            required
-            placeholder="••••••••"
-            className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-200 transition-all text-sm text-slate-900 placeholder:text-slate-400 outline-none"
-          />
-          <span className="text-[11px] text-slate-400 mt-1 block">Must be at least 6 characters long.</span>
-        </div>
+        {/* Password Field with Eye Icon */}
+        <PasswordInput
+          id="password"
+          name="password"
+          label="Password"
+          placeholder="••••••••"
+          helpText="Must be at least 6 characters long."
+        />
+
+        {/* Confirm Password Field with Eye Icon */}
+        <PasswordInput
+          id="confirmPassword"
+          name="confirmPassword"
+          label="Confirm Password"
+          placeholder="••••••••"
+          helpText="Re-enter your password to confirm."
+        />
 
         <div className="flex items-start space-x-2 pt-1">
           <input
