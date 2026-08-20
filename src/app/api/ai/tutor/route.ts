@@ -24,6 +24,8 @@ export async function POST(request: NextRequest) {
     return NextResponse.json(result)
   } catch (err: unknown) {
     const message = err instanceof Error ? err.message : 'Failed to process AI tutor request.'
-    return NextResponse.json({ error: message }, { status: 500 })
+    const status = message.toLowerCase().includes('unauthorized') ? 403 : 500
+    return NextResponse.json({ error: message }, { status })
   }
 }
+

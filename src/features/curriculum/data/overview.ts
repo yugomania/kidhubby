@@ -1,6 +1,8 @@
 export interface PathwayOverview {
   id: 'NG' | 'GB'
+  name: string
   country: string
+  countryName: string
   flag: string
   title: string
   subtitle: string
@@ -17,11 +19,14 @@ export interface PathwayOverview {
 export const CURRICULUM_PATHWAYS: PathwayOverview[] = [
   {
     id: 'NG',
+    name: 'Nigerian Basic Education',
     country: 'Nigeria',
+    countryName: 'Nigeria',
     flag: '🇳🇬',
     title: 'Nigerian Basic Education',
     subtitle: 'Aligned with official NERDC curriculum guidelines',
     frameworkSource: 'NERDC (Nigerian Educational Research and Development Council)',
+
     levels: [
       {
         name: 'Kindergarten / Pre-Primary',
@@ -69,11 +74,14 @@ export const CURRICULUM_PATHWAYS: PathwayOverview[] = [
   },
   {
     id: 'GB',
+    name: 'UK National Curriculum',
     country: 'United Kingdom',
+    countryName: 'United Kingdom',
     flag: '🇬🇧',
     title: 'UK National Curriculum',
     subtitle: 'Based on official EYFS & England Key Stages 1 & 2 frameworks',
     frameworkSource: 'Department for Education (DfE) National Curriculum Framework',
+
     levels: [
       {
         name: 'EYFS (Early Years Foundation Stage)',

@@ -1,5 +1,6 @@
-import { ChildProgressSummary } from '@/features/progress/utils'
+import { ChildProgressSummary } from '@/types'
 import Link from 'next/link'
+
 
 interface ParentProgressOverviewProps {
   summaries: ChildProgressSummary[]

@@ -1,9 +1,13 @@
 import Link from 'next/link'
-import { notFound } from 'next/navigation'
+import { notFound, redirect } from 'next/navigation'
 import { CHILD_AVATARS } from '@/features/children/data/avatars'
-import { getChildProfile } from '@/features/children/utils'
+import { getChildProfile, assertAuthorizedForChild } from '@/features/children/utils'
 import { getChildProgressSummary } from '@/features/progress/utils'
-import { ALL_SUBJECTS, LESSONS, TOPICS } from '@/features/curriculum/data/content'
+import {
+  getSubjectsForStudent,
+  getRecommendedLessonForStudent,
+  getCurriculumPathway,
+} from '@/features/curriculum/service'
 import { AITutorModal } from '@/components/student/AITutorModal'
 
 interface StudentDashboardProps {
@@ -12,66 +16,95 @@ interface StudentDashboardProps {
 
 export default async function StudentDashboardPage({ params }: StudentDashboardProps) {
   const { childId } = await params
-  const child = await getChildProfile(childId)
 
+  // 1. Strict Server Authorization Check
+  try {
+    await assertAuthorizedForChild(childId)
+  } catch {
+    redirect('/auth/child-select')
+  }
+
+  const child = await getChildProfile(childId)
   if (!child) {
     notFound()
   }
 
   const avatarObj = CHILD_AVATARS.find((a) => a.id === child.avatar) || CHILD_AVATARS[0]
   const isNigeria = child.country === 'NG'
-  const childLevel = (child.class_level_id || child.class_level || '').trim()
+  const childLevel = child.classLevelId || child.class_level_id || child.classLevel || child.class_level || (isNigeria ? 'Primary 2' : 'Year 1')
+  const pathway = getCurriculumPathway(child.country)
 
-  // 1. Fetch strictly isolated progress metrics per child_id (Bug 2 Fix)
-  const progressSummary = await getChildProgressSummary(child.id, child.display_name)
+  // 2. Fetch strictly isolated dynamic progress metrics & missions
+  const progressSummary = await getChildProgressSummary(
+    child.id,
+    child.display_name,
+    child.country,
+    childLevel,
+    child.avatar
+  )
 
-  // 2. Resolve class-appropriate continue learning lesson for THIS child (Bug 1 Fix)
-  const matchedTopic = TOPICS.find((t) => t.level_id.toLowerCase() === childLevel.toLowerCase()) || TOPICS[0]
-  const continueLesson = LESSONS.find((l) => l.topic_id === matchedTopic.id) || LESSONS[0]
+  // 3. Resolve class-appropriate next recommended lesson strictly for THIS child
+  const { lesson: continueLesson, topic: matchedTopic } = getRecommendedLessonForStudent(
+    child,
+    []
+  )
+
+  // 4. Resolve subjects tailored to this student's country
+  const subjects = getSubjectsForStudent(child.country)
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans relative">
-      {/* Student Top Header */}
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-10 shadow-sm">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-18 flex items-center justify-between">
-          <div className="flex items-center space-x-3">
+    <div className="min-h-screen bg-slate-50 flex flex-col font-sans relative selection:bg-indigo-200">
+      {/* Student Top Sticky Navigation Bar */}
+      <header className="bg-white/95 backdrop-blur-md border-b-2 border-indigo-100 sticky top-0 z-30 shadow-xs">
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between">
+          <div className="flex items-center space-x-3 sm:space-x-4">
             <Link
               href="/dashboard"
-              className="p-2 text-slate-500 hover:text-slate-900 rounded-xl hover:bg-slate-100 transition-colors text-xs font-bold flex items-center space-x-1"
+              className="p-2.5 text-slate-600 hover:text-indigo-600 rounded-2xl hover:bg-indigo-50 transition-all text-xs font-black flex items-center space-x-1.5 border border-slate-200"
               title="Parent Dashboard"
             >
-              <span>←</span>
+              <span className="text-base">🏡</span>
               <span className="hidden sm:inline">Parent Hub</span>
             </Link>
-            <div className="h-5 w-px bg-slate-200" />
-            <div className="flex items-center space-x-2">
+
+            <div className="h-6 w-px bg-slate-200" />
+
+            <div className="flex items-center space-x-2.5">
               <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center text-xl border ${avatarObj.bgColor}`}
+                className={`w-11 h-11 rounded-2xl flex items-center justify-center text-2xl border-2 shadow-inner ${avatarObj.bgColor}`}
               >
                 {avatarObj.emoji}
               </div>
               <div>
-                <span className="font-extrabold text-slate-900 text-sm block leading-tight">
+                <span className="font-black text-slate-900 text-sm sm:text-base block leading-tight">
                   {child.display_name}&apos;s World
                 </span>
-                <span className="text-[11px] font-semibold text-slate-500">
-                  {childLevel} • {isNigeria ? '🇳🇬 Nigeria' : '🇬🇧 UK'}
+                <span className="text-xs font-extrabold text-indigo-600 flex items-center space-x-1">
+                  <span>{pathway.flag}</span>
+                  <span>{childLevel}</span>
+                  <span className="text-slate-400 font-normal">• {pathway.name}</span>
                 </span>
               </div>
             </div>
           </div>
 
-          {/* Dynamic Isolated Gamification Stats per Child */}
-          <div className="flex items-center space-x-3">
-            <div className="flex items-center space-x-1.5 bg-amber-50 border border-amber-200 text-amber-900 px-3 py-1.5 rounded-2xl shadow-xs">
-              <span className="text-lg">⭐</span>
-              <span className="font-black text-sm">{progressSummary.totalStars}</span>
-              <span className="text-[11px] text-amber-700 font-bold hidden sm:inline">Stars</span>
+          {/* Gamification Stats: Stars, Streaks, Rank */}
+          <div className="flex items-center space-x-2 sm:space-x-3">
+            <div className="flex items-center space-x-1.5 bg-amber-50 border-2 border-amber-200 text-amber-950 px-3.5 py-1.5 rounded-2xl shadow-xs">
+              <span className="text-xl">⭐</span>
+              <span className="font-black text-sm sm:text-base">{progressSummary.totalStars}</span>
+              <span className="text-[11px] text-amber-800 font-extrabold hidden sm:inline">Stars</span>
             </div>
-            <div className="flex items-center space-x-1.5 bg-indigo-50 border border-indigo-200 text-indigo-900 px-3 py-1.5 rounded-2xl shadow-xs">
-              <span className="text-lg">🏆</span>
-              <span className="font-black text-sm">{progressSummary.badgesCount}</span>
-              <span className="text-[11px] text-indigo-700 font-bold hidden sm:inline">Badges</span>
+
+            <div className="flex items-center space-x-1.5 bg-orange-50 border-2 border-orange-200 text-orange-950 px-3.5 py-1.5 rounded-2xl shadow-xs">
+              <span className="text-xl">🔥</span>
+              <span className="font-black text-sm sm:text-base">{progressSummary.streakDays}</span>
+              <span className="text-[11px] text-orange-800 font-extrabold hidden sm:inline">Days</span>
+            </div>
+
+            <div className="hidden md:flex items-center space-x-1.5 bg-indigo-50 border-2 border-indigo-200 text-indigo-950 px-3.5 py-1.5 rounded-2xl shadow-xs">
+              <span className="text-xl">🏆</span>
+              <span className="font-black text-sm">{progressSummary.rankTitle}</span>
             </div>
           </div>
         </div>
@@ -79,96 +112,151 @@ export default async function StudentDashboardPage({ params }: StudentDashboardP
 
       {/* Main Student Hub Content */}
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8">
-        {/* Welcome Greeting Banner */}
+        {/* Welcome Adventure Banner */}
         <div className="bg-gradient-to-r from-indigo-600 via-sky-500 to-teal-400 rounded-3xl p-6 sm:p-10 text-white shadow-xl relative overflow-hidden flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
-          <div className="space-y-2 max-w-xl z-10">
-            <span className="inline-block px-3 py-1 bg-white/20 backdrop-blur-md rounded-full text-xs font-bold tracking-wide uppercase">
-              Ready to Learn Today?
-            </span>
-            <h1 className="text-3xl sm:text-4xl font-extrabold leading-tight">
+          <div className="space-y-3 max-w-xl z-10">
+            <div className="inline-flex items-center space-x-2 px-3.5 py-1 bg-white/20 backdrop-blur-md rounded-full text-xs font-black tracking-wide uppercase">
+              <span>🚀</span>
+              <span>Ready for Today&apos;s Adventure?</span>
+            </div>
+            <h1 className="text-3xl sm:text-4xl lg:text-5xl font-black leading-tight">
               Hi, {child.display_name}! 👋
             </h1>
-            <p className="text-sm text-sky-100 font-medium">
-              Explore your subjects for <strong className="text-white">{childLevel}</strong> ({isNigeria ? 'NERDC' : 'UK DfE'}). Earn stars, complete lessons, and unlock new badges!
+            <p className="text-sm sm:text-base text-sky-100 font-medium leading-relaxed">
+              Explore your learning subjects for <strong className="text-white underline decoration-amber-400 decoration-2">{childLevel}</strong> ({pathway.frameworkSource}). Solve challenges, earn shiny stars, and level up!
             </p>
           </div>
-          <div className="z-10 shrink-0">
+
+          <div className="z-10 shrink-0 w-full md:w-auto">
             <Link
               href={`/student/${child.id}/lesson/${continueLesson.id}`}
-              className="px-6 py-3.5 bg-amber-400 hover:bg-amber-300 text-slate-900 font-black text-sm rounded-2xl shadow-lg hover:shadow-xl transition-all transform hover:-translate-y-0.5 inline-flex items-center space-x-2"
+              className="w-full md:w-auto px-8 py-4 bg-amber-400 hover:bg-amber-300 text-slate-950 font-black text-sm sm:text-base rounded-2xl shadow-lg hover:shadow-2xl transition-all transform hover:-translate-y-1 inline-flex items-center justify-center space-x-2"
             >
-              <span>Continue Learning</span>
-              <span>🚀</span>
+              <span>Continue Quest</span>
+              <span className="text-xl">🚀</span>
             </Link>
           </div>
         </div>
 
-        {/* Featured Continue Learning Card */}
-        <div className="space-y-4">
+        {/* Daily Learning Missions */}
+        <div className="bg-white rounded-3xl border-2 border-indigo-100 p-6 sm:p-8 shadow-sm space-y-4">
           <div className="flex items-center justify-between">
-            <h2 className="text-xl font-extrabold text-slate-900 flex items-center space-x-2">
-              <span>▶️</span>
-              <span>Continue Learning ({childLevel})</span>
-            </h2>
-            <span className="text-xs font-semibold text-slate-500">Class-aligned recommended lesson</span>
+            <div className="flex items-center space-x-2">
+              <span className="text-2xl">🎯</span>
+              <h2 className="text-xl font-black text-slate-900">Today&apos;s Learning Missions</h2>
+            </div>
+            <span className="text-xs font-extrabold text-indigo-600 bg-indigo-50 px-3 py-1 rounded-full border border-indigo-100">
+              Bonus Star Rewards
+            </span>
           </div>
 
-          <div className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm hover:shadow-md transition-shadow flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            {progressSummary.dailyMissions?.map((mission) => (
+              <div
+                key={mission.id}
+                className={`p-4.5 rounded-2xl border-2 transition-all flex items-start space-x-3.5 ${
+                  mission.isCompleted
+                    ? 'bg-emerald-50/80 border-emerald-300 text-emerald-950'
+                    : 'bg-slate-50 border-slate-200 text-slate-800'
+                }`}
+              >
+                <span className="text-3xl shrink-0">{mission.icon}</span>
+                <div className="space-y-1 flex-1">
+                  <div className="flex items-center justify-between">
+                    <h3 className="font-extrabold text-sm text-slate-900">{mission.title}</h3>
+                    <span className="text-xs font-black text-amber-600 bg-amber-100 px-2 py-0.5 rounded-md">
+                      +{mission.starsReward} ⭐
+                    </span>
+                  </div>
+                  <p className="text-xs text-slate-500 font-medium">{mission.description}</p>
+                  <div className="pt-1 flex items-center justify-between text-[11px] font-bold">
+                    <span className={mission.isCompleted ? 'text-emerald-700' : 'text-slate-500'}>
+                      {mission.isCompleted ? '✅ Mission Completed!' : `Progress: ${mission.progress}/${mission.target}`}
+                    </span>
+                  </div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+
+        {/* Continue Learning Featured Card */}
+        <div className="space-y-4">
+          <div className="flex items-center justify-between">
+            <h2 className="text-xl font-black text-slate-900 flex items-center space-x-2">
+              <span className="text-2xl">⚡</span>
+              <span>Next Recommended Adventure ({childLevel})</span>
+            </h2>
+            <span className="text-xs font-bold text-slate-500 hidden sm:inline">
+              Class-aligned curriculum lesson
+            </span>
+          </div>
+
+          <div className="bg-white rounded-3xl border-2 border-indigo-100 p-6 sm:p-8 shadow-sm hover:shadow-md transition-all flex flex-col sm:flex-row items-start sm:items-center justify-between gap-6">
             <div className="flex items-start space-x-4">
-              <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-amber-400 to-orange-500 flex items-center justify-center text-3xl text-white shadow-md">
+              <div className="w-16 h-16 rounded-2xl bg-gradient-to-tr from-amber-400 to-orange-500 flex items-center justify-center text-3xl text-white shadow-md shrink-0">
                 🔢
               </div>
               <div className="space-y-1">
-                <span className="text-xs font-bold uppercase text-amber-600 bg-amber-50 px-2.5 py-0.5 rounded-md border border-amber-200">
+                <span className="text-xs font-black uppercase text-amber-700 bg-amber-50 px-3 py-1 rounded-full border border-amber-200 inline-block">
                   {matchedTopic.title}
                 </span>
-                <h3 className="text-lg font-bold text-slate-900">{continueLesson.title}</h3>
-                <p className="text-xs text-slate-500">{continueLesson.summary}</p>
+                <h3 className="text-lg sm:text-xl font-black text-slate-900">{continueLesson.title}</h3>
+                <p className="text-xs sm:text-sm text-slate-500 font-medium max-w-xl">
+                  {continueLesson.summary}
+                </p>
               </div>
             </div>
 
             <Link
               href={`/student/${child.id}/lesson/${continueLesson.id}`}
-              className="px-5 py-2.5 bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs rounded-xl shadow transition-colors shrink-0 w-full sm:w-auto text-center"
+              className="px-6 py-3.5 bg-gradient-to-r from-indigo-600 to-sky-500 hover:from-indigo-700 hover:to-sky-600 text-white font-black text-sm rounded-2xl shadow-md transition-all shrink-0 w-full sm:w-auto text-center"
             >
-              Start Lesson →
+              Start Lesson 📖
             </Link>
           </div>
         </div>
 
-        {/* Your Subjects Grid */}
+        {/* Learning Worlds / Subjects Grid */}
         <div className="space-y-4">
           <div>
-            <h2 className="text-xl font-extrabold text-slate-900 flex items-center space-x-2">
-              <span>📖</span>
-              <span>Your Subjects ({childLevel})</span>
+            <h2 className="text-xl sm:text-2xl font-black text-slate-900 flex items-center space-x-2">
+              <span className="text-2xl">🗺️</span>
+              <span>Explore Learning Worlds ({childLevel})</span>
             </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Select a subject to view topics and lessons tailored for {childLevel}
+            <p className="text-xs sm:text-sm text-slate-500 font-medium mt-0.5">
+              Select a world to discover topics, interactive stories, and quizzes tailored for {childLevel} ({pathway.countryName})
             </p>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
-            {ALL_SUBJECTS.map((subject) => (
+            {subjects.map((subject) => (
               <Link
                 key={subject.id}
                 href={`/student/${child.id}/subject/${subject.id}`}
-                className="bg-white rounded-3xl border border-slate-200 p-6 shadow-sm hover:shadow-lg transition-all transform hover:-translate-y-1 flex flex-col justify-between space-y-4 group"
+                className="bg-white rounded-3xl border-2 border-slate-200 hover:border-indigo-500 p-6 sm:p-7 shadow-sm hover:shadow-xl transition-all transform hover:-translate-y-1 flex flex-col justify-between space-y-5 group"
               >
-                <div className="space-y-3">
+                <div className="space-y-3.5">
                   <div
-                    className={`w-14 h-14 rounded-2xl bg-gradient-to-tr ${subject.color} flex items-center justify-center text-3xl text-white shadow-md group-hover:scale-105 transition-transform`}
+                    className={`w-16 h-16 rounded-2xl bg-gradient-to-tr ${subject.color} flex items-center justify-center text-3xl text-white shadow-md group-hover:scale-105 transition-transform`}
                   >
                     {subject.icon}
                   </div>
-                  <h3 className="text-lg font-extrabold text-slate-900 group-hover:text-indigo-600 transition-colors">
-                    {subject.name}
-                  </h3>
-                  <p className="text-xs text-slate-500 leading-relaxed">{subject.description}</p>
+                  <div>
+                    <span className="text-[11px] font-black uppercase tracking-wider text-indigo-600 bg-indigo-50 px-2.5 py-0.5 rounded-md">
+                      {subject.worldTheme?.worldName || subject.name}
+                    </span>
+                    <h3 className="text-xl font-black text-slate-900 group-hover:text-indigo-600 transition-colors mt-1">
+                      {subject.name}
+                    </h3>
+                  </div>
+                  <p className="text-xs text-slate-500 leading-relaxed font-medium">
+                    {subject.description}
+                  </p>
                 </div>
 
-                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-bold text-indigo-600">
-                  <span>Explore Topics</span>
+                <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs font-black text-indigo-600 group-hover:translate-x-1 transition-transform">
+                  <span>Enter World</span>
                   <span>→</span>
                 </div>
               </Link>
@@ -176,34 +264,38 @@ export default async function StudentDashboardPage({ params }: StudentDashboardP
           </div>
         </div>
 
-        {/* Dynamic Achievements & Badges for THIS Child */}
-        <div className="bg-gradient-to-r from-amber-500 to-orange-400 rounded-3xl p-6 sm:p-8 text-white shadow-lg space-y-4">
+        {/* Dynamic Achievements Showcase */}
+        <div className="bg-gradient-to-r from-amber-500 to-orange-500 rounded-3xl p-6 sm:p-8 text-white shadow-xl space-y-4">
           <div className="flex items-center justify-between">
-            <h3 className="text-lg font-black flex items-center space-x-2">
-              <span>🏆</span>
-              <span>{child.display_name}&apos;s Badges</span>
+            <h3 className="text-xl font-black flex items-center space-x-2">
+              <span className="text-2xl">🏆</span>
+              <span>{child.display_name}&apos;s Trophy Room</span>
             </h3>
-            <span className="text-xs font-bold bg-white/20 px-3 py-1 rounded-full">
-              {progressSummary.badgesCount} Earned
+            <span className="text-xs font-black bg-white/25 backdrop-blur-md px-3.5 py-1 rounded-full">
+              {progressSummary.badgesCount} of {progressSummary.badges.length} Badges Unlocked
             </span>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            {progressSummary.badges.length > 0 ? (
-              progressSummary.badges.map((b) => (
-                <div key={b.id} className="bg-white/10 backdrop-blur-md p-4 rounded-2xl border border-white/20 flex items-center space-x-3">
-                  <span className="text-3xl">{b.icon}</span>
-                  <div>
-                    <div className="text-xs font-bold text-amber-100">{b.title}</div>
-                    <div className="text-sm font-extrabold">{b.description}</div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+            {progressSummary.badges.map((b) => (
+              <div
+                key={b.id}
+                className={`p-4 rounded-2xl border transition-all flex items-center space-x-3 ${
+                  b.isUnlocked
+                    ? 'bg-white/20 backdrop-blur-md border-white/30 text-white shadow-md'
+                    : 'bg-black/15 border-white/10 opacity-60 text-amber-100'
+                }`}
+              >
+                <span className="text-3xl shrink-0">{b.icon}</span>
+                <div>
+                  <div className="text-xs font-extrabold leading-tight">{b.title}</div>
+                  <div className="text-[11px] opacity-90">{b.description}</div>
+                  <div className="text-[10px] font-black uppercase mt-0.5">
+                    {b.isUnlocked ? '✅ Unlocked' : '🔒 Locked'}
                   </div>
                 </div>
-              ))
-            ) : (
-              <div className="col-span-3 text-center text-xs font-medium text-amber-100 py-4">
-                No badges earned yet! Complete your first lesson or score 90%+ on a quiz to unlock badges! 🚀
               </div>
-            )}
+            ))}
           </div>
         </div>
       </main>
@@ -220,3 +312,4 @@ export default async function StudentDashboardPage({ params }: StudentDashboardP
     </div>
   )
 }
+
